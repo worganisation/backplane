@@ -2,6 +2,25 @@
 
 <!-- version list -->
 
+## v0.14.0 (2026-11-29)
+
+### Chores
+
+- **sync**: Pin github-config-files workflows to 0.12.0
+  ([#162](https://github.com/worganisation/backplane/pull/162),
+  [`a9014b1`](https://github.com/worganisation/backplane/commit/a9014b1faebdb96f68431b6d470c5a11c0ad7108))
+
+- **sync**: Pin github-config-files workflows to 0.13.0
+  ([#163](https://github.com/worganisation/backplane/pull/163),
+  [`9688e42`](https://github.com/worganisation/backplane/commit/9688e4245c80ec407d10c0f9dbffcc569cbf57fa))
+
+### Features
+
+- **diary**: Trace sync stages and correlate operational logs
+  ([#165](https://github.com/worganisation/backplane/pull/165),
+  [`91b1e8a`](https://github.com/worganisation/backplane/commit/91b1e8a1e42d1d72d286f1b1d5b6cf17d9482c75))
+
+
 ## v0.13.2 (2026-11-23)
 
 ### Bug Fixes
