@@ -47,10 +47,18 @@ async def context_database_url(
 ) -> AsyncIterator[str]:
     """Create an isolated database without wrapping tests in a shared transaction.
 
+    Args:
+        context_postgres: PostgreSQL container for the current worker.
+        monkeypatch: Restores the application database setting after the test.
+
     Yields:
         Async PostgreSQL URL for an empty database.
     """
     server_url = make_url(context_postgres.get_connection_url())
+    if server_url.host == "localhost":
+        # Testcontainers returns the IPv4 published port; IPv6 can map it to another worker.
+        server_url = server_url.set(host="127.0.0.1")
+
     database_name = f"context_test_{uuid.uuid4().hex}"
     database_url = server_url.set(database=database_name).render_as_string(
         hide_password=False,
