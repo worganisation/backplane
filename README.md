@@ -209,8 +209,10 @@ Tool routing:
   do not record it as a new idea or create tasks/projects without explicit commitment.
 - Use `record_diary` for personal experiences and completed activities; it adds the capture timestamp.
 - Use `add_to_daily_note` for a different daily-note section explicitly requested by the user.
-- Use `capture_task` for actionable things the user needs, wants, or intends to do, without model enrichment.
-- Use `create_task` when metadata enrichment or a confirmed prior idea link is requested.
+- Use `update_task` for explicit status or project changes by stable task ID; report board warnings.
+- Use `list_tasks` to browse tasks by project/status, and `get_task` to retrieve an exact stable task ID.
+- Use `capture_task` for actions without model enrichment; pass an exact idea ID for explicit promotion.
+- Use `create_task` only when metadata enrichment is requested.
 - Use `record_idea` for loose, speculative, non-committal ideas.
 - Use `list_ideas` to browse captures and `get_idea` to read a stable capture ID.
   Legacy minute groups can contain several ideas.
@@ -300,7 +302,8 @@ Quickly save an action to do as a task and add its board card, without calling a
 Prefer for voice capture: 'I need to', 'I should', or 'add a task'. No project is required.
 Preserves original text and explicit project; does not infer entity links,
 schedule reminders or arrange later enrichment.
-Use create_task only when metadata enrichment or a confirmed idea link is requested.
+Pass link_capture_id to promote an explicitly selected idea in the same retryable write.
+Use create_task only when metadata enrichment is requested.
 Reuse the same idempotency_key and fields on retries; report any returned warnings.
 
 Returns:
@@ -311,6 +314,7 @@ Returns:
 | `description` | `string` | yes | — | Full original action to remember. |
 | `due` | `string`? | no | `null` | Explicit YYYY-MM-DD deadline only. |
 | `idempotency_key` | `string`? | no | `null` | Stable operation key; reuse unchanged input on retry. |
+| `link_capture_id` | `string`? | no | `null` | Exact individual idea ID explicitly selected for promotion; no fuzzy matching. |
 | `priority` | `low` \| `medium` \| `high`? | no | `null` |  |
 | `project` | `string`? | no | `null` | Explicit project name; creates a stub if absent. Omit for no explicit assignment. |
 | `title` | `string`? | no | `null` | Optional short title; omit if not supplied. |
@@ -435,12 +439,28 @@ or needs daily-note context for a follow-up.
 | --- | --- | --- | --- | --- |
 | `date` | `date` (YYYY-MM-DD)? | no | `null` | Daily note date in YYYY-MM-DD. Defaults to today's local date. |
 
+#### `get_diary_day`
+
+Read latest collected observations and review notes for a date without collecting.
+
+Manual Diary/Journal text is available through get_daily_note. Preserve source
+uncertainty and missing measurements; a calendar entry is not proof of attendance.
+
+Returns:
+    Automatic diary data, or null when the day was never collected.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `date` | `date` (YYYY-MM-DD) | yes | — |  |
+
 #### `get_diary_review`
 
 Read the exact daily review before discussing the diary notification.
 
 Omit prompt_id for the latest delivered review. If absent, ask which day the user
-means. Ask one combined question about unresolved events and possible walks.
+means. focus_entry_id identifies the single event asked about in prompt.wording.
+Interpret a direct answer only against that question, not every unresolved item.
+Without a focus, ask which event a short or ambiguous reply refers to.
 Calendar entries are scheduled, never evidence of attendance. Consult responses
 for already answered IDs; do not ask again. Mood notes are the user's words.
 
@@ -450,6 +470,21 @@ Returns:
 | Parameter | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `prompt_id` | `string`? | no | `null` |  |
+
+#### `get_diary_review_for_date`
+
+Find an existing review for the requested day, never substitute the latest prompt.
+
+Use the returned prompt and entry IDs for explicit corrections. A null result
+means no review exists for that day; this tool creates no notification. Inspect
+prompt status before saving: dismissed or otherwise inactive reviews cannot save.
+
+Returns:
+    Original notification snapshot and prior responses, or null.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `date` | `date` (YYYY-MM-DD) | yes | — |  |
 
 #### `get_idea`
 
@@ -491,6 +526,20 @@ Returns:
 | Parameter | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `submission_id` | `string` | yes | — |  |
+
+#### `get_task`
+
+Retrieve exactly one durable task ID, including after a note rename.
+
+Returns:
+    The identified task with its original Markdown body.
+
+Raises:
+    NotFoundError: No task has that identity.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `task_id` | `string` | yes | — |  |
 
 #### `get_vault_entity`
 
@@ -556,6 +605,23 @@ Returns:
 | --- | --- | --- | --- | --- |
 | `limit` | `integer` | no | `20` |  |
 | `offset` | `integer` | no | `0` |  |
+
+#### `list_tasks`
+
+Browse tasks with exact filters; an empty project filter means unassigned.
+
+Returns:
+    A bounded page, ordered by title and stable ID.
+
+Raises:
+    BadRequestError: Pagination exceeds the supported bounds.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `limit` | `integer` | no | `20` |  |
+| `offset` | `integer` | no | `0` |  |
+| `project` | `string`? | no | `null` |  |
+| `status` | `string`? | no | `null` |  |
 
 #### `list_vault_entities`
 
@@ -636,6 +702,21 @@ Returns:
 | `date` | `date` (YYYY-MM-DD)? | no | `null` | YYYY-MM-DD; omit for today. |
 | `idempotency_key` | `string`? | no | `null` | Unique operation key; reuse identical input on retry. |
 
+#### `record_diary_observation`
+
+Record a dated automation observation with a stable source/key and exact wording.
+
+Use candidate for inferred events, including camera/location dog-walk guesses.
+Use confirmed only for explicit user confirmation or a directly established fact.
+Reuse identical input on retries. This adds no tasks, notifications or model calls.
+
+Returns:
+    Durable event receipt after its Recorded activities note section is exported.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `request` | `object` | yes | — | Exact source observation with caller-owned identity and explicit certainty. |
+
 #### `record_idea`
 
 Supply a unique idempotency_key and reuse identical input on retry.
@@ -711,8 +792,8 @@ Save the user's elaboration against the exact IDs from get_idea_followup.
 
 Preserve the user's wording. This stores development notes, not a commitment.
 Create a project or task only when the user explicitly asks to commit to it.
-For tasks use capture_task then link_task_to_capture with its task filename stem and
-this capture_id. This avoids model enrichment; projectless tasks are valid.
+For tasks use capture_task with link_capture_id set to this exact capture_id.
+This avoids model enrichment; projectless tasks are valid.
 For a project, include the original idea wikilink and this development note in
 its Overview using create_vault_entity/update_vault_entity.
 
@@ -760,6 +841,34 @@ After finding a hit, read entity notes with `get_vault_entity`, daily notes with
 | `kinds` | `domain` \| `person` \| `project` \| `resource` \| `task` \| `daily_note` \| `idea`[]? | no | `null` | Note kinds to search. Omit to search all kinds. |
 | `limit` | `integer` | no | `20` | Maximum number of hits to return. |
 | `query` | `string` | yes | — | Topic or phrase to match in note content. |
+
+#### `summarize_diary_period`
+
+Summarize 1 to 366 inclusive days of recorded metrics with coverage counts.
+
+Missing days are not zero. Report observed-day coverage with averages and totals.
+Weight is not additive. Current-day values are partial. This never queries live
+sources or generates prose. Use get_diary_day for events and get_daily_note for text.
+
+Returns:
+    Deterministic metrics and explicit gaps from latest collected snapshots.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `end` | `date` (YYYY-MM-DD) | yes | — |  |
+| `start` | `date` (YYYY-MM-DD) | yes | — |  |
+
+#### `update_task`
+
+Apply explicit task fields and repair its board card on identical retries.
+
+Returns:
+    Saved task state; board failures are actionable warnings, not failed saves.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `change` | `object` | yes | — | Explicit desired state; no unspecified field is changed. |
+| `task_id` | `string` | yes | — |  |
 
 #### `update_vault_entity`
 
@@ -965,3 +1074,7 @@ See [Assist voice capture](docs/voice-capture.md) for agent setup and diary/idea
 See [manual release procedure](docs/releases.md) for deploy-key authentication and release verification.
 
 See [Automatic diary](docs/automatic-diary.md) for HA sources, daily confirmation, local Qwen narratives and activation requirements.
+
+### Grafana dashboard editing
+
+The authenticated `/mcp` listener mounts the CT108 loopback Grafana MCP service under `grafana`. Set `GRAFANA_MCP_CLIENT_REDIRECT_URI_PATTERNS` to the approved downstream callbacks to enable it. Clients must register with an entitled redirect URI and obtain `backplane.grafana`. Reconnect existing clients after adding the scope in Authentik. The LAN listener exposes only its configured Home Assistant upstream.

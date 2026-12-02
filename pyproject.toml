@@ -7,7 +7,7 @@ packages = ["src/backplane"]
 
 [project]
 name = "backplane"
-version = "0.12.0"
+version = "0.15.0"
 description = "AI-facing gateway for local services and smart home orchestration"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -16,6 +16,9 @@ dependencies = [
     "fastapi>=0.141.1",
     "fastmcp>=4.0.4,<5",
     "loguru>=0.7.3",
+    "opentelemetry-api>=1.44.0",
+    "opentelemetry-exporter-otlp-proto-http>=1.44.0",
+    "opentelemetry-sdk>=1.44.0",
     "markdown-it-py>=4.2.0",
     "mdformat>=1.0.0",
     "mdformat-gfm>=1.0.0",
@@ -36,6 +39,8 @@ dependencies = [
 dev = [
     "basedpyright>=1.40.1",
     "diff-cover>=10.5.1",
+    "jinja2>=3.1.6",
+    "jsonschema>=4.26.0",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
     "pytest-cov>=7.1.0",

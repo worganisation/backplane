@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import itertools
 import json
 import math
 from collections import Counter
@@ -11,11 +12,12 @@ from typing import Annotated
 import aiohttp
 from pydantic import AwareDatetime, BaseModel, Field, JsonValue, TypeAdapter
 
-from backplane.diary.models import DiaryEntry, DiarySnapshot, entry_id
+from backplane.diary.models import DiaryEntry, DiarySnapshot, HabitMeasurement, entry_id
 from backplane.utils import SETTINGS, exc
 
 PERSON = "person.will"
 ACTIVITY = "sensor.will_s_pixel_6_pro_detected_activity"
+DOG = "binary_sensor.front_steps_dog_occupancy"
 MUSIC = "binary_sensor.will_listening_to_music"
 STEPS = "sensor.will_s_pixel_6_pro_daily_steps"
 DISTANCE = "sensor.will_s_pixel_6_pro_daily_distance"
@@ -26,6 +28,9 @@ _MINIMUM_VISIT_SECONDS = 180
 _MINIMUM_OUTING_SECONDS = 600
 _MINIMUM_WALKING_SECONDS = 300
 _INVALID = {"unknown", "unavailable", "none", ""}
+_MAX_MOOD_SCORE = 5
+_REQUIRED_DOG_DETECTIONS = 2
+_DOG_BOUNDARY_WINDOW = dt.timedelta(minutes=5)
 
 
 class HAState(BaseModel):
@@ -221,10 +226,57 @@ def _outings(
     return entries
 
 
-def _mood_and_habits(
+def _dog_evidence(
+    entries: list[DiaryEntry],
+    history: list[HAState],
+) -> list[DiaryEntry]:
+    """Corroborate walking outings with positive camera edges at both boundaries.
+
+    Returns:
+        The same outing identities, with evidence that still requires confirmation.
+    """
+    ordered = sorted(history, key=lambda state: state.last_updated)
+    detections = [
+        state.last_updated
+        for previous, state in itertools.pairwise(ordered)
+        if previous.state == "off" and state.state == "on"
+    ]
+    result: list[DiaryEntry] = []
+    for entry in entries:
+        evidence: list[dt.datetime] = []
+        if entry.kind == "outing" and entry.started_at and entry.ended_at:
+            for boundary in (entry.started_at, entry.ended_at):
+                nearby = [
+                    time
+                    for time in detections
+                    if abs(time - boundary) <= _DOG_BOUNDARY_WINDOW
+                ]
+                if nearby:
+                    evidence.append(min(nearby, key=lambda time: abs(time - boundary)))
+
+        if len(set(evidence)) == _REQUIRED_DOG_DETECTIONS:
+            enriched = entry.model_copy(
+                update={
+                    "source": f"{entry.source},{DOG}",
+                    "dog_detection_times": evidence,
+                    "text": (
+                        "Walking outing with dog detections at the front steps near departure "
+                        "and return; was this a dog walk?"
+                    ),
+                },
+            )
+            result.append(enriched)
+        else:
+            result.append(entry)
+
+    return result
+
+
+def _mood_entries(
     states: dict[str, HAState],
     date: dt.date,
     missing: list[str],
+    mood_scores: list[float],
 ) -> list[DiaryEntry]:
     entries: list[DiaryEntry] = []
     mood = states.get(MOOD)
@@ -245,6 +297,10 @@ def _mood_and_habits(
             ):
                 continue
             text = f"Mood: {check_in.get('mood')} ({check_in.get('score')}/5)"
+            if (
+                score := _number(check_in.get("score"))
+            ) is not None and 1 <= score <= _MAX_MOOD_SCORE:
+                mood_scores.append(score)
             if note := check_in.get("note"):
                 text += f" — {note}"
             entries.append(
@@ -257,6 +313,17 @@ def _mood_and_habits(
                 ),
             )
 
+    return entries
+
+
+def _habit_entries(
+    states: dict[str, HAState],
+    date: dt.date,
+    missing: list[str],
+    habits_by_source: dict[str, HabitMeasurement],
+) -> list[DiaryEntry]:
+    entries: list[DiaryEntry] = []
+    date_text = date.isoformat()
     habits = [
         s
         for s in states.values()
@@ -272,6 +339,11 @@ def _mood_and_habits(
             missing.append(f"Dated habit records: {habit.attributes.get('habit_name')}")
             continue
         count = _number(history[date_text])
+        if count is not None:
+            habits_by_source[habit.entity_id] = HabitMeasurement(
+                name=str(habit.attributes.get("habit_name", habit.entity_id)),
+                count=count,
+            )
         if count is not None and count > 0:
             entries.append(
                 DiaryEntry(
@@ -324,10 +396,13 @@ def build_snapshot(
     else:
         missing.append("Spotify listening coverage")
 
-    entries = _locations(histories, start, end)
+    entries = _dog_evidence(_locations(histories, start, end), histories.get(DOG, []))
     if not histories.get(PERSON):
         missing.append("Location history")
-    entries.extend(_mood_and_habits(indexed, date, missing))
+    mood_scores: list[float] = []
+    habits: dict[str, HabitMeasurement] = {}
+    entries.extend(_mood_entries(indexed, date, missing, mood_scores))
+    entries.extend(_habit_entries(indexed, date, missing, habits))
     for state in sorted(
         histories.get(WEIGHT, []) + ([indexed[WEIGHT]] if WEIGHT in indexed else []),
         key=lambda item: item.last_updated,
@@ -356,6 +431,8 @@ def build_snapshot(
         entries=entries,
         metrics=metrics,
         missing=sorted(set(missing)),
+        mood_scores=None if "Dated mood records" in missing else mood_scores,
+        habits=habits,
     )
 
 
@@ -447,7 +524,7 @@ async def collect_day(date: dt.date) -> DiarySnapshot:
             await get(
                 f"api/history/period/{start.isoformat()}",
                 {
-                    "filter_entity_id": f"{PERSON},{ACTIVITY},{MUSIC},{STEPS},{DISTANCE},{WEIGHT}",
+                    "filter_entity_id": f"{PERSON},{ACTIVITY},{DOG},{MUSIC},{STEPS},{DISTANCE},{WEIGHT}",
                     "end_time": min(end, now).isoformat(),
                 },
             ),

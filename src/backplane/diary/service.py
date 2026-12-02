@@ -38,7 +38,9 @@ from backplane.diary.models import (
     DiarySyncResult,
     retain_entry_aliases,
 )
+from backplane.diary.questions import review_question
 from backplane.diary.render import export_day, facts_text, generate_narrative
+from backplane.diary.telemetry import diary_stage
 from backplane.services.context_capture import ContextCaptureService
 from backplane.utils import SETTINGS, exc
 
@@ -57,6 +59,7 @@ class DiaryReview(BaseModel):
     prompt: CapturePrompt
     snapshot: DiarySnapshot
     responses: list[DiaryReviewResponse]
+    focus_entry_id: str | None = None
 
 
 class DiaryService(ContextCaptureService):
@@ -140,6 +143,9 @@ class DiaryService(ContextCaptureService):
     async def render(self, date: dt.date) -> DiarySyncResult:
         """Serialize exports across workers and always render the current committed view.
 
+        Args:
+            date: Local diary day to render.
+
         Returns:
             Export status and narrative readiness.
 
@@ -164,7 +170,9 @@ class DiaryService(ContextCaptureService):
             ):
                 candidate = narrative.payload.get("text")
                 text = candidate if isinstance(candidate, str) else None
-            await export_day(snapshot, responses, text)
+            with diary_stage("diary.vault.export"):
+                await export_day(snapshot, responses, text)
+
             return DiarySyncResult(
                 date=date,
                 entries=len(snapshot.entries),
@@ -173,7 +181,11 @@ class DiaryService(ContextCaptureService):
             )
 
     async def narrate(self, date: dt.date) -> None:
-        """Cache a narrative by exact factual input; failures leave saved facts usable."""
+        """Cache a narrative for the current facts while preserving a retryable export.
+
+        Args:
+            date: Local diary day for narrative generation.
+        """
         async with self._session_factory() as session:
             row = await self._latest(session, date, "diary_snapshot")
             if row is None:
@@ -187,7 +199,8 @@ class DiaryService(ContextCaptureService):
             if existing and existing.payload.get("fingerprint") == fingerprint:
                 return
         try:
-            text = await generate_narrative(facts)
+            with diary_stage("diary.ollama.generate"):
+                text = await generate_narrative(facts)
         except aiohttp.ClientError, TimeoutError, ValueError:
             logger.warning(
                 "Diary narrative generation failed for {}; facts are retained",
@@ -227,21 +240,31 @@ class DiaryService(ContextCaptureService):
     async def sync(self, date: dt.date, *, narrative: bool = False) -> DiarySyncResult:
         """Collect and export one day, optionally generating its local-model narrative.
 
+        Args:
+            date: Local diary day to reconcile.
+            narrative: Whether to generate a narrative from committed facts.
+
         Returns:
             Export status after collection and optional inference.
         """
-        await self.store_snapshot(await collect_day(date))
+        with diary_stage("diary.home_assistant.collect"):
+            snapshot = await collect_day(date)
+
+        with diary_stage("diary.postgresql.store"):
+            await self.store_snapshot(snapshot)
+
         result = await self.render(date)
         if narrative:
             await self.narrate(date)
             result = await self.render(date)
+
         return result
 
     async def reserve(self, availability: FollowupAvailability) -> DiaryReview | None:
         """Reserve a single evening review per local day, shared-budget and cooldown aware.
 
         Returns:
-            A new daily claim, or None when unavailable or already claimed.
+            A new or unsubmitted daily claim, or None when unavailable or completed.
         """
         now = utc_now()
         local = now.astimezone(SETTINGS.local_timezone)
@@ -253,19 +276,37 @@ class DiaryService(ContextCaptureService):
             return None
         async with self._session_factory() as session, session.begin():
             policy = await self._policy_row(session, _USER, lock=True)
-            row = await self._latest(session, local.date(), "diary_snapshot")
-            if row is None:
-                return None
-            snapshot = DiarySnapshot.model_validate(row.payload)
             existing = await session.scalar(
-                select(CapturePromptRow.id).where(
+                select(CapturePromptRow).where(
                     CapturePromptRow.source == _SOURCE,
                     CapturePromptRow.user_id == _USER,
                     CapturePromptRow.idempotency_key == local.date().isoformat(),
                 ),
             )
             if existing is not None:
+                return (
+                    await self.get_review(existing.id)
+                    if existing.status == CapturePromptStatus.SCHEDULED.value
+                    and existing.expires_at is not None
+                    and existing.expires_at > now
+                    and await self._next_allowed_schedule(
+                        session,
+                        policy,
+                        _USER,
+                        now,
+                        excluded_prompt_id=existing.id,
+                    )
+                    <= now
+                    else None
+                )
+
+            row = await self._latest(session, local.date(), "diary_snapshot")
+            if row is None:
                 return None
+
+            snapshot = DiarySnapshot.model_validate(row.payload)
+            responses = await self._responses(session, local.date())
+            wording, focus_entry_id = review_question(snapshot, responses)
             request = CapturePromptEvaluationRequest(
                 user_id=_USER,
                 source=_SOURCE,
@@ -274,12 +315,13 @@ class DiaryService(ContextCaptureService):
                 budget_class=CaptureBudgetClass.BASELINE,
                 event_ids=[row.id],
                 reason="One daily diary review while home and receptive",
-                wording=(
-                    f"Review your diary for {local:%A %d %B}: "
-                    "confirm scheduled events and possible walks, or add anything missing."
-                ),
+                wording=wording,
                 expires_at=now + dt.timedelta(hours=18),
-                provenance={"date": local.date().isoformat(), "snapshot_id": str(row.id)},
+                provenance={
+                    "date": local.date().isoformat(),
+                    "snapshot_id": str(row.id),
+                    "focus_entry_id": focus_entry_id,
+                },
             )
             start, end = self._local_day_bounds(now, policy.timezone)
             if (
@@ -315,8 +357,22 @@ class DiaryService(ContextCaptureService):
             return DiaryReview(
                 prompt=await self._prompt_from_row(session, prompt),
                 snapshot=snapshot,
-                responses=[],
+                responses=responses,
+                focus_entry_id=focus_entry_id,
             )
+
+    async def get_review_for_date(self, date: dt.date) -> DiaryReview | None:
+        """Return the existing exact review for a date without creating a notification."""
+        async with self._session_factory() as session:
+            prompt_id = await session.scalar(
+                select(CapturePromptRow.id).where(
+                    CapturePromptRow.source == _SOURCE,
+                    CapturePromptRow.user_id == _USER,
+                    CapturePromptRow.idempotency_key == date.isoformat(),
+                ),
+            )
+
+        return await self.get_review(prompt_id) if prompt_id is not None else None
 
     async def get_review(self, prompt_id: uuid.UUID | None = None) -> DiaryReview | None:
         """Read the exact notification snapshot, never silently select another day's data.
@@ -357,6 +413,11 @@ class DiaryService(ContextCaptureService):
                 prompt=await self._prompt_from_row(session, prompt),
                 snapshot=snapshot,
                 responses=responses,
+                focus_entry_id=(
+                    focus
+                    if isinstance(focus := prompt.provenance.get("focus_entry_id"), str)
+                    else None
+                ),
             )
 
     async def submitted(self, prompt_id: uuid.UUID) -> CapturePrompt:
