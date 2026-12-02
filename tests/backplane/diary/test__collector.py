@@ -148,7 +148,7 @@ def test_location_attribute_updates_coalesce_before_jitter_filtering() -> None:
     outing = next(e for e in result.entries if e.kind == "outing")
     assert outing.started_at == START + dt.timedelta(minutes=10)
     assert outing.needs_confirmation
-    assert "was this a dog walk?" in outing.text
+    assert outing.text == "Away from home with some recorded walking activity"
 
 
 @pytest.mark.parametrize("initial", ["unavailable", "not_home"])

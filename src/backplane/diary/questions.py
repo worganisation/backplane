@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from backplane.diary.render import reviewed_entries
@@ -11,11 +12,22 @@ if TYPE_CHECKING:
     from backplane.diary.models import DiaryReviewResponse, DiarySnapshot
 
 
+_MAX_DOG_WALK_DURATION = timedelta(hours=2)
+
+
 def review_question(
     snapshot: DiarySnapshot,
     responses: list[DiaryReviewResponse],
 ) -> tuple[str, str | None]:
-    """Return one unresolved completed-event question and its exact entry identity."""
+    """Return one question about an eligible completed entry and its identity.
+
+    Args:
+        snapshot: Collected diary entries and their observation cutoff.
+        responses: Saved decisions for entries in the snapshot.
+
+    Returns:
+        The question and its focused entry ID, or a general question and no ID.
+    """
     entries = [
         (entry, start, end)
         for entry in reviewed_entries(snapshot, responses)
@@ -24,6 +36,7 @@ def review_question(
         and (start := entry.started_at) is not None
         and (end := entry.ended_at) is not None
         and end <= snapshot.collected_at
+        and (entry.kind == "calendar" or end - start <= _MAX_DOG_WALK_DURATION)
     ]
     if not entries:
         return (

@@ -48,7 +48,7 @@ Phone notification replies use the [durable review inbox](review-inbox.md) befor
 
 ## Contextual review questions
 
-The daily notification asks one concrete question about the most recently completed unresolved calendar event or walking outing in its pinned snapshot. The review's `focus_entry_id` identifies that exact item; a direct answer must not confirm every unresolved event in the day. Future and all-day calendar entries are not attendance questions. If there is no eligible item, the notification asks whether anything should be added. Existing explicit responses remain available for the rest of the review.
+The daily notification asks one concrete question about the most recently completed unresolved calendar event or walking outing in its pinned snapshot. The review's `focus_entry_id` identifies that exact item; a direct answer must not confirm every unresolved event in the day. Attendance questions apply to completed, timed calendar events. Dog-walk questions apply to outings of up to two hours, including when camera detections are available. Longer outings stay in the diary as observations. If there is no eligible item, the notification asks whether anything should be added. Existing explicit responses remain available for the rest of the review.
 
 The evening schedule, one daily review, shared prompt budget, cooldown, home/receptive checks and quiet-hours gate remain in force. A failed phone submission can retrieve its original unexpired scheduled review, including the same wording and focus. An acknowledged, dismissed or expired review is not resent. The generic observations API is for independent source observations; calendar and location sources use their existing snapshot identities to avoid duplicate timeline records.
 
