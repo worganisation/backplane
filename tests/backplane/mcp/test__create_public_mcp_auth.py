@@ -170,7 +170,7 @@ async def test__resolved_client_scopes_follow_current_policy(
             "scope": "openid backplane.grafana",
         },
     )
-    mocker.patch.object(OIDCProxy, "get_client", return_value=client)
+    lookup = mocker.patch.object(OIDCProxy, "get_client", return_value=client)
 
     trusted = await proxy.get_client("registered")
     direct = await proxy.get_client("direct")
@@ -190,3 +190,13 @@ async def test__resolved_client_scopes_follow_current_policy(
     client.scope = "backplane.grafana"
     with pytest.raises(RegistrationError, match="no permitted scope"):
         await proxy.register_client(client)
+
+    assert await proxy.get_client("registered") is None
+
+    client.scope = None
+    defaulted = await proxy.get_client("registered")
+    assert defaulted is not None
+    assert defaulted.scope == "openid offline_access"
+
+    lookup.return_value = None
+    assert await proxy.get_client("unknown") is None
