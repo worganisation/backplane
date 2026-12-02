@@ -22,6 +22,7 @@ from fastmcp.server.auth.oidc_proxy import OIDCConfiguration, OIDCProxy
 from fastmcp.server.auth.providers.introspection import IntrospectionTokenVerifier
 from fastmcp.server.auth.redirect_validation import matches_allowed_pattern
 from loguru import logger
+from mcp.server.auth.provider import RegistrationError
 
 from backplane.mcp.upstreams.registry import HA_MCP_SCOPE, get_enabled_upstreams
 from backplane.utils.exceptions import UserError
@@ -107,18 +108,45 @@ class ScopedClientOIDCProxy(OIDCProxy):
                 allowed_scopes.append(scope)
         return tuple(allowed_scopes)
 
+    @staticmethod
+    def _granted_scope(requested: str | None, allowed: tuple[str, ...]) -> str:
+        """Limit requested scopes to the client's entitlement.
+
+        Args:
+            requested: Space-separated scopes, or None to request the allowed defaults.
+            allowed: Scopes available for this client.
+
+        Returns:
+            The granted scopes in policy order.
+        """
+        if requested is None:
+            return " ".join(allowed)
+
+        requested_scopes = set(requested.split())
+        return " ".join(scope for scope in allowed if scope in requested_scopes)
+
     @override
     async def register_client(
         self,
         client_info: OAuthClientInformationFull,
     ) -> None:
-        """Register a downstream client with only its entitled scopes."""
+        """Register the intersection of requested and entitled scopes.
+
+        Args:
+            client_info: Downstream client registration metadata.
+
+        Raises:
+            RegistrationError: The registration has no permitted scope.
+        """
         allowed_scopes = self._allowed_scopes(client_info)
         requested_scope = client_info.scope
-        requested_scopes = set((requested_scope or " ".join(allowed_scopes)).split())
-        client_info.scope = " ".join(
-            scope for scope in allowed_scopes if scope in requested_scopes
-        )
+        client_info.scope = self._granted_scope(requested_scope, allowed_scopes)
+        if not client_info.scope:
+            raise RegistrationError(
+                "invalid_client_metadata",
+                "The client requested no permitted scope.",
+            )
+
         logger.info(
             (
                 "Registering downstream OAuth client with redirect URIs {}: "
@@ -136,11 +164,27 @@ class ScopedClientOIDCProxy(OIDCProxy):
         self,
         client_id: str,
     ) -> OAuthClientInformationFull | None:
-        """Return a client, limiting direct non-DCR clients to baseline scopes."""
+        """Apply the current scope policy to each resolved OAuth client.
+
+        Args:
+            client_id: Registered, metadata-document or direct client identifier.
+
+        Returns:
+            The scoped client, or None if it is unknown or has no permitted scope.
+        """
         client = await super().get_client(client_id)
-        if client is not None and client_id == self._direct_client_id:
-            client.scope = " ".join(MCP_AUTHORIZE_SCOPES)
-        return client
+        if client is None:
+            return None
+
+        allowed = (
+            MCP_AUTHORIZE_SCOPES
+            if client_id == self._direct_client_id
+            else self._allowed_scopes(client)
+        )
+        if grant := self._granted_scope(client.scope, allowed):
+            return client.model_copy(update={"scope": grant})
+
+        return None
 
 
 def mcp_authorize_scopes(settings: Settings) -> tuple[str, ...]:
