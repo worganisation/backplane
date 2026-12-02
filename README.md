@@ -1074,3 +1074,7 @@ See [Assist voice capture](docs/voice-capture.md) for agent setup and diary/idea
 See [manual release procedure](docs/releases.md) for deploy-key authentication and release verification.
 
 See [Automatic diary](docs/automatic-diary.md) for HA sources, daily confirmation, local Qwen narratives and activation requirements.
+
+### Grafana dashboard editing
+
+The authenticated `/mcp` listener mounts the CT108 loopback Grafana MCP service under `grafana`. Set `GRAFANA_MCP_CLIENT_REDIRECT_URI_PATTERNS` to the approved downstream callbacks to enable it. Clients must register with an entitled redirect URI and obtain `backplane.grafana`. Reconnect existing clients after adding the scope in Authentik. The LAN listener exposes only its configured Home Assistant upstream.
