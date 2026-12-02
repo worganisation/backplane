@@ -26,7 +26,11 @@ from backplane.mcp.upstreams.base import (
     _ScopeGatedProvider,  # pyright: ignore[reportPrivateUsage]
     mount_upstream,
 )
-from backplane.mcp.upstreams.registry import HA_MCP_SCOPE, get_enabled_upstreams
+from backplane.mcp.upstreams.registry import (
+    HA_MCP_SCOPE,
+    get_enabled_upstreams,
+    get_private_upstreams,
+)
 from backplane.utils.async_path import AsyncPath
 from backplane.utils.exceptions import UserError
 from backplane.utils.settings import Settings
@@ -344,3 +348,23 @@ async def test__scope_gated_upstream__failure_leaves_core_tools_available(
 
     assert tools
     assert all(not tool.name.startswith("ha_") for tool in tools)
+
+
+def test__grafana_scope_is_exclusive_to_authenticated_listener(
+    ha_upstream_settings: Settings,
+) -> None:
+    """Keep Grafana editing on the scoped listener alongside the LAN HA proxy.
+
+    Args:
+        ha_upstream_settings: Configuration with the LAN HA proxy enabled.
+    """
+    callbacks = ("https://chatgpt.com/connector/oauth/*",)
+    settings = ha_upstream_settings.model_copy(
+        update={"grafana_mcp_client_redirect_uri_patterns": callbacks},
+    )
+
+    ha, grafana = get_enabled_upstreams(settings)
+    assert get_private_upstreams(settings) == (ha,)
+    assert grafana.namespace == "grafana"
+    assert grafana.required_scope == "backplane.grafana"
+    assert grafana.allowed_client_redirect_uri_patterns == callbacks
