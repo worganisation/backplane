@@ -13,6 +13,7 @@ from backplane.mcp.app_factory import build_backplane_mcp
 from backplane.mcp.auth import create_public_mcp_auth
 from backplane.mcp.capture import build_capture_mcp
 from backplane.mcp.upstreams import get_enabled_upstreams, mount_upstream
+from backplane.mcp.upstreams.registry import get_private_upstreams
 from backplane.utils.settings import SETTINGS
 
 if TYPE_CHECKING:
@@ -147,7 +148,7 @@ def compose_private_mcp_app() -> StarletteWithLifespan:
             _upstream_http_path(config),
             _build_private_upstream_mcp(config),
         )
-        for config in get_enabled_upstreams(SETTINGS)
+        for config in get_private_upstreams(SETTINGS)
     )
     return _compose_mcp_apps(
         core_app=core_app,
