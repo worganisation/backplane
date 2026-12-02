@@ -214,7 +214,7 @@ def _outings(
                         ),
                         source=f"{PERSON},{ACTIVITY}",
                         kind="outing",
-                        text="Away from home with walking activity; was this a dog walk?",
+                        text="Away from home with some recorded walking activity",
                         started_at=away_since,
                         ended_at=began,
                         needs_confirmation=True,
@@ -260,8 +260,8 @@ def _dog_evidence(
                     "source": f"{entry.source},{DOG}",
                     "dog_detection_times": evidence,
                     "text": (
-                        "Walking outing with dog detections at the front steps near departure "
-                        "and return; was this a dog walk?"
+                        "Outing with recorded walking and dog detections at the front steps near "
+                        "departure and return"
                     ),
                 },
             )

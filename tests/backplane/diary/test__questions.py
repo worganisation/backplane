@@ -16,7 +16,7 @@ NOW = dt.datetime(2026, 10, 18, 21, tzinfo=dt.UTC)
 
 
 def test_question_focuses_latest_completed_unanswered_event() -> None:
-    """Future, all-day, confirmed and dismissed entries cannot become questions."""
+    """Use a short walk, then a calendar event, then a general question."""
     meeting = DiaryEntry(
         id="meeting",
         source="calendar.will_personal",
@@ -31,7 +31,7 @@ def test_question_focuses_latest_completed_unanswered_event() -> None:
         source="person.will",
         kind="outing",
         text="Possible walk",
-        started_at=NOW - dt.timedelta(hours=2),
+        started_at=NOW - dt.timedelta(hours=3),
         ended_at=NOW - dt.timedelta(hours=1),
         needs_confirmation=True,
     )
@@ -41,6 +41,17 @@ def test_question_focuses_latest_completed_unanswered_event() -> None:
         entries=[
             meeting,
             walk,
+            walk.model_copy(
+                update={
+                    "id": "long-outing",
+                    "started_at": NOW - dt.timedelta(hours=9),
+                    "ended_at": NOW - dt.timedelta(minutes=55),
+                    "dog_detection_times": [
+                        NOW - dt.timedelta(hours=9),
+                        NOW - dt.timedelta(minutes=55),
+                    ],
+                },
+            ),
             meeting.model_copy(
                 update={"id": "future", "ended_at": NOW + dt.timedelta(hours=1)},
             ),
