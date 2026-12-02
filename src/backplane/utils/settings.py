@@ -157,6 +157,13 @@ class Settings(BaseSettings):
         ),
     ] = None
 
+    grafana_mcp_client_redirect_uri_patterns: Annotated[
+        tuple[str, ...],
+        BeforeValidator(_coerce_redirect_uri_patterns),
+        Field(description="Downstream redirect URIs entitled to the Grafana MCP scope."),
+        NoDecode,
+    ] = ()
+
     ha_mcp_enabled: Annotated[
         bool,
         Field(

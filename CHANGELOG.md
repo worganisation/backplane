@@ -2,6 +2,27 @@
 
 <!-- version list -->
 
+## v0.15.0 (2026-12-02)
+
+### Chores
+
+- **sync**: Pin github-config-files workflows to 0.14.4
+  ([#164](https://github.com/worganisation/backplane/pull/164),
+  [`d9aa671`](https://github.com/worganisation/backplane/commit/d9aa67189e9bce554f08c1ecf57c8b2fcf896e4e))
+
+### Features
+
+- Expose scoped Grafana dashboard tools
+  ([#168](https://github.com/worganisation/backplane/pull/168),
+  [`2ab0edb`](https://github.com/worganisation/backplane/commit/2ab0edb57eaf7429b1f563ef853e35797d1c86b6))
+
+### Testing
+
+- Connect each worker to its published IPv4 Postgres port
+  ([#166](https://github.com/worganisation/backplane/pull/166),
+  [`4e2ce0a`](https://github.com/worganisation/backplane/commit/4e2ce0ad745e45d6fba23a6cd002f7376e5fa7c4))
+
+
 ## v0.14.0 (2026-11-29)
 
 ### Chores
