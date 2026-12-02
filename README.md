@@ -440,9 +440,6 @@ Read latest collected observations and review notes for a date without collectin
 Manual Diary/Journal text is available through get_daily_note. Preserve source
 uncertainty and missing measurements; a calendar entry is not proof of attendance.
 
-Returns:
-    Automatic diary data, or null when the day was never collected.
-
 | Parameter | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `date` | `date` (YYYY-MM-DD) | yes | — |  |
@@ -469,9 +466,6 @@ Find an existing review for the requested day, never substitute the latest promp
 Use the returned prompt and entry IDs for explicit corrections. A null result
 means no review exists for that day; this tool creates no notification. Inspect
 prompt status before saving: dismissed or otherwise inactive reviews cannot save.
-
-Returns:
-    Original notification snapshot and prior responses, or null.
 
 | Parameter | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -512,12 +506,6 @@ the latest prompt. Only status=saved confirms a completed export.
 #### `get_task`
 
 Retrieve exactly one durable task ID, including after a note rename.
-
-Returns:
-    The identified task with its original Markdown body.
-
-Raises:
-    NotFoundError: No task has that identity.
 
 | Parameter | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -585,12 +573,6 @@ can be retried ten minutes after started_at. Do not retry without the user's req
 #### `list_tasks`
 
 Browse tasks with exact filters; an empty project filter means unassigned.
-
-Returns:
-    A bounded page, ordered by title and stable ID.
-
-Raises:
-    BadRequestError: Pagination exceeds the supported bounds.
 
 | Parameter | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -682,9 +664,6 @@ Record a dated automation observation with a stable source/key and exact wording
 Use candidate for inferred events, including camera/location dog-walk guesses.
 Use confirmed only for explicit user confirmation or a directly established fact.
 Reuse identical input on retries. This adds no tasks, notifications or model calls.
-
-Returns:
-    Durable event receipt after its Recorded activities note section is exported.
 
 | Parameter | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -811,9 +790,6 @@ Missing days are not zero. Report observed-day coverage with averages and totals
 Weight is not additive. Current-day values are partial. This never queries live
 sources or generates prose. Use get_diary_day for events and get_daily_note for text.
 
-Returns:
-    Deterministic metrics and explicit gaps from latest collected snapshots.
-
 | Parameter | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `end` | `date` (YYYY-MM-DD) | yes | — |  |
@@ -822,9 +798,6 @@ Returns:
 #### `update_task`
 
 Apply explicit task fields and repair its board card on identical retries.
-
-Returns:
-    Saved task state; board failures are actionable warnings, not failed saves.
 
 | Parameter | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
