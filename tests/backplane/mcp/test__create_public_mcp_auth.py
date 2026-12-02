@@ -5,10 +5,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from fastmcp.server.auth.oidc_proxy import OIDCProxy
+from mcp.server.auth.provider import RegistrationError
+from mcp.shared.auth import OAuthClientInformationFull
 
 from backplane.mcp.auth import (
     MCP_AUTHORIZE_SCOPES,
     MCP_BASELINE_SCOPE,
+    ScopedClientOIDCProxy,
     create_public_mcp_auth,
     oauth_tool_meta,
     oauth_tool_registration_kwargs,
@@ -144,3 +148,45 @@ def test__oauth_tool_registration_kwargs__forwards_explicit_scopes_to_meta() -> 
 
     assert kwargs.get("meta") == {"securitySchemes": expected_meta["securitySchemes"]}
     assert kwargs.get("auth") is not None
+
+
+async def test__resolved_client_scopes_follow_current_policy(
+    mocker: MockerFixture,
+) -> None:
+    """Scope each client returned by the OAuth provider before authorization.
+
+    Args:
+        mocker: Fixture for isolating the provider's client lookup.
+    """
+    proxy = object.__new__(ScopedClientOIDCProxy)
+    proxy.configure_client_scope_policy(
+        direct_client_id="direct",
+        scope_redirect_uri_patterns={"backplane.grafana": ("https://trusted.test/*",)},
+    )
+    client = OAuthClientInformationFull.model_validate(
+        {
+            "client_id": "registered",
+            "redirect_uris": ["https://trusted.test/callback"],
+            "scope": "openid backplane.grafana",
+        },
+    )
+    mocker.patch.object(OIDCProxy, "get_client", return_value=client)
+
+    trusted = await proxy.get_client("registered")
+    direct = await proxy.get_client("direct")
+    assert trusted is not None
+    assert trusted.scope == "openid backplane.grafana"
+    assert direct is not None
+    assert direct.scope == "openid"
+
+    proxy.configure_client_scope_policy(
+        direct_client_id="direct",
+        scope_redirect_uri_patterns={},
+    )
+    limited = await proxy.get_client("registered")
+    assert limited is not None
+    assert limited.scope == "openid"
+
+    client.scope = "backplane.grafana"
+    with pytest.raises(RegistrationError, match="no permitted scope"):
+        await proxy.register_client(client)
