@@ -2,6 +2,69 @@
 
 <!-- version list -->
 
+## v0.15.1 (2026-12-03)
+
+### Bug Fixes
+
+- Limit diary dog-walk questions to short outings
+  ([#169](https://github.com/worganisation/backplane/pull/169),
+  [`68f1274`](https://github.com/worganisation/backplane/commit/68f1274118231a3202eb4b098160a5bd5cc0c8bd))
+
+### Chores
+
+- Standardise semantic-release defaults
+  ([#143](https://github.com/worganisation/backplane/pull/143),
+  [`306e80f`](https://github.com/worganisation/backplane/commit/306e80f4a8328a99226f0f4984f7863e7267a62c))
+
+- Sync shared configuration from github-config-files 0.14.6
+  ([#167](https://github.com/worganisation/backplane/pull/167),
+  [`fd80a0b`](https://github.com/worganisation/backplane/commit/fd80a0bcf78d53e8111a24f1cb1eeccf1c1e55e9))
+
+- **deps**: Bump authlib from 1.9.1 to 1.9.11
+  ([#170](https://github.com/worganisation/backplane/pull/170),
+  [`744e9a5`](https://github.com/worganisation/backplane/commit/744e9a5e7667d8b1f861b53a0e22f2a887d73dd3))
+
+- **deps**: Update dependency aiohttp to v3.14.4 [security] - abandoned
+  ([#149](https://github.com/worganisation/backplane/pull/149),
+  [`971079c`](https://github.com/worganisation/backplane/commit/971079c6292e43fd2e26c0e024e6a6ff807904fe))
+
+- **deps**: Update dependency authlib to v1.9.1 [security]
+  ([#152](https://github.com/worganisation/backplane/pull/152),
+  [`b5de503`](https://github.com/worganisation/backplane/commit/b5de503dbab35d8efd533f413670dd4418535133))
+
+- **deps**: Update dependency certifi to v2026.10.18 [security]
+  ([#153](https://github.com/worganisation/backplane/pull/153),
+  [`82b45c7`](https://github.com/worganisation/backplane/commit/82b45c7ab26bca8875223e6da6ea1253443af6f2))
+
+- **deps**: Update dependency dnspython to v2.9.2 [security]
+  ([#154](https://github.com/worganisation/backplane/pull/154),
+  [`5e66cc9`](https://github.com/worganisation/backplane/commit/5e66cc935596d77b5250aa380663154424a90e6b))
+
+- **deps**: Update dependency fastmcp to v4.1.2 [security]
+  ([#150](https://github.com/worganisation/backplane/pull/150),
+  [`bb642ae`](https://github.com/worganisation/backplane/commit/bb642ae1b214b70a6aeafb55d23e59934f6164b5))
+
+- **deps**: Update dependency joserfc to v1.7.6 [security]
+  ([#158](https://github.com/worganisation/backplane/pull/158),
+  [`09b6296`](https://github.com/worganisation/backplane/commit/09b62962eafeba942bce81143dd5643317615e2b))
+
+- **deps**: Update dependency mako to v1.4.2 [security]
+  ([#151](https://github.com/worganisation/backplane/pull/151),
+  [`129ee56`](https://github.com/worganisation/backplane/commit/129ee5638d9e5d614224813b280eb31519cee831))
+
+- **deps**: Update dependency opentelemetry-api to v1.45.2 [security]
+  ([#156](https://github.com/worganisation/backplane/pull/156),
+  [`c1a2d13`](https://github.com/worganisation/backplane/commit/c1a2d13818f3a12eddceffccab4d2b2533b9e0e8))
+
+- **deps**: Update dependency pyasn1 to v0.6.5 [security]
+  ([#157](https://github.com/worganisation/backplane/pull/157),
+  [`dc0a0c6`](https://github.com/worganisation/backplane/commit/dc0a0c63b0775d84e0a21e09dedc27e8a5e7f2d6))
+
+- **deps**: Update python docker tag to v3.15
+  ([#147](https://github.com/worganisation/backplane/pull/147),
+  [`0161204`](https://github.com/worganisation/backplane/commit/01612043a0bfad10edea45e1f6089d9d7c96b472))
+
+
 ## v0.15.0 (2026-12-02)
 
 ### Chores
